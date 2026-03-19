@@ -58,6 +58,16 @@ contract Vault is Initializable, UUPSUpgradeable, AccessControlUpgradeable, ERC4
     }
 
     /// Initializers
+    /// @notice Initializes the vault with borrower and loan parameters
+    /// @param admin The admin address
+    /// @param _vaultsIndex The vault index in controller
+    /// @param _vaultsController The vault controller address
+    /// @param _borrower The borrower address
+    /// @param _token The loan token address
+    /// @param _principal The loan principal amount
+    /// @param _borrowRate The borrow rate
+    /// @param _penaltyRate The penalty rate
+    /// @param _tenure The loan tenure in months
     function initialize(
         address admin,
         uint256 _vaultsIndex,
@@ -91,6 +101,8 @@ contract Vault is Initializable, UUPSUpgradeable, AccessControlUpgradeable, ERC4
     }
 
     /// External fns
+    /// @notice Borrows principal to the specified address
+    /// @param to The recipient address
     function borrow(address to) external {
         require(msg.sender == borrower, "Vault: Unauthorized addr");
         require(vaultState == VAULT_STATE.DEPLOYED, "Vault: Invalid state");
@@ -105,6 +117,7 @@ contract Vault is Initializable, UUPSUpgradeable, AccessControlUpgradeable, ERC4
         emit Borrowed(borrower, block.timestamp, principal);
     }
 
+    /// @notice Repays the next EMI payment
     function repayEmi() external {
         require(vaultState == VAULT_STATE.ACTIVE, "Vault: Invalid state");
         require(block.timestamp >= nextEmiPayment(), "Vault: Early Payment");
@@ -141,26 +154,41 @@ contract Vault is Initializable, UUPSUpgradeable, AccessControlUpgradeable, ERC4
         emit EmiRepaid(msg.sender, block.timestamp, emi, penaltyAmount, interestPortion, principalPortion);
     }
 
+    /// @notice Mints shares for the receiver
+    /// @param shares The number of shares to mint
+    /// @param receiver The receiver address
+    /// @return The amount of assets deposited
     function mint(uint256 shares, address receiver) public override returns (uint256) {
         require(vaultState == VAULT_STATE.DEPLOYED, "Vault: Invalid state");
 
         return super.mint(shares, receiver);
     }
 
+    /// @notice Deposits assets for shares
+    /// @param assets The amount of assets to deposit
+    /// @param receiver The receiver address
+    /// @return The number of shares minted
     function deposit(uint256 assets, address receiver) public override returns (uint256) {
         require(vaultState == VAULT_STATE.DEPLOYED, "Vault: Invalid state");
 
         return super.deposit(assets, receiver);
     }
 
+    /// @notice Returns the maximum deposit amount
+    /// @return The maximum depositable assets
     function maxDeposit(address) public view override returns (uint256) {
         return _depositMax();
     }
 
+    /// @notice Returns the maximum mintable shares
+    /// @return The maximum mintable shares
     function maxMint(address) public view override returns (uint256) {
         return _depositMax();
     }
 
+    /// @notice Returns the maximum withdrawable assets
+    /// @param owner The share owner address
+    /// @return The maximum withdrawable assets
     function maxWithdraw(address owner) public view override returns (uint256) {
         // What the user's shares are worth in assets
         uint256 userAssets = convertToAssets(balanceOf(owner));
@@ -175,14 +203,21 @@ contract Vault is Initializable, UUPSUpgradeable, AccessControlUpgradeable, ERC4
         return Math.min(userAssets, proRata);
     }
 
+    /// @notice Returns the maximum redeemable shares
+    /// @param owner The share owner address
+    /// @return The maximum redeemable shares
     function maxRedeem(address owner) public view override returns (uint256) {
         return convertToShares(maxWithdraw(owner));
     }
 
+    /// @notice Returns total assets including outstanding principal
+    /// @return The total assets
     function totalAssets() public view override returns (uint256) {
         return IERC20(asset()).balanceOf(address(this)) + outstandingPrincipal;
     }
 
+    /// @notice Calculates the EMI amount
+    /// @return The EMI amount
     function calculateEmi() public view returns (uint256 emi) {
         uint256 compoundedRate = WadRayMath.rayPow(WadRayMath.ray() + borrowRate, tenure);
 
@@ -194,11 +229,16 @@ contract Vault is Initializable, UUPSUpgradeable, AccessControlUpgradeable, ERC4
         emi = principal.rayMul(multiplier);
     }
 
+    /// @notice Returns the next EMI payment timestamp
+    /// @return The payment timestamp
     function nextEmiPayment() public view returns (uint256 timestamp) {
         return startTimestamp + (ONE_MONTH * (noOfPayments + 1));
     }
 
     /// Internal fns
+    /// @notice Checks if penalty is applicable
+    /// @return isPenalty Whether penalty is applicable
+    /// @return daysLate Number of days late
     function _isPenaltyApplicable() internal view returns (bool, uint256) {
         uint256 dueTimestamp = startTimestamp + (ONE_MONTH * (noOfPayments + 1));
         if (block.timestamp <= dueTimestamp + (DAYS_BUFFER * 1 days)) {
@@ -208,8 +248,12 @@ contract Vault is Initializable, UUPSUpgradeable, AccessControlUpgradeable, ERC4
         return (true, daysLate);
     }
 
+    /// @notice Authorizes contract upgrade
+    /// @param newImplementation The new implementation address
     function _authorizeUpgrade(address newImplementation) internal override onlyRole(UPGRADER_ROLE) {}
 
+    /// @notice Returns the maximum depositable assets
+    /// @return The maximum depositable assets
     function _depositMax() internal view returns (uint256) {
         if (vaultState != VAULT_STATE.DEPLOYED) return 0;
         return principal - IERC20(asset()).balanceOf(address(this));

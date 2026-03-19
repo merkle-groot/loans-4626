@@ -54,6 +54,9 @@ contract VaultsController is Initializable, UUPSUpgradeable, AccessControlUpgrad
     }
 
     /// Initializers
+    /// @notice Initializes the contract with admin and vault implementation
+    /// @param admin The admin address
+    /// @param _vaultImplementation The vault implementation address
     function initialize(address admin, address _vaultImplementation) public initializer {
         __AccessControl_init();
 
@@ -66,18 +69,28 @@ contract VaultsController is Initializable, UUPSUpgradeable, AccessControlUpgrad
     }
 
     /// External fns
+    /// @notice Sets whitelist status for an account
+    /// @param account The account address
+    /// @param status The whitelist status
     function setWhitelist(address account, bool status) external onlyRole(WHITELISTER_ROLE) {
         whitelist[account] = status;
     }
 
+    /// @notice Returns vault info at given index
+    /// @param index The vault index
+    /// @return The vault info
     function getVault(uint256 index) external view returns (VaultInfo memory) {
         return vaults[index];
     }
 
+    /// @notice Returns total number of vaults
+    /// @return The number of vaults
     function getVaultsLength() external view returns (uint256) {
         return vaults.length;
     }
 
+    /// @notice Creates a new borrow request
+    /// @param borrowRequest The borrow request details
     function requestBorrow(BorrowRequest calldata borrowRequest) external isWhiteListed {
         require(borrowRequest.principal != 0, "VC: Invalid principal");
         require(borrowRequest.borrowRate != 0, "VC: Invalid borrow rate");
@@ -89,6 +102,9 @@ contract VaultsController is Initializable, UUPSUpgradeable, AccessControlUpgrad
         emit BorrowRequestCreated(msg.sender, borrowRequest);
     }
 
+    /// @notice Approves a borrow request and deploys a new vault
+    /// @param borrower The borrower address
+    /// @param index The borrow request index
     function approveBorrow(address borrower, uint256 index) external onlyRole(APPROVER_ROLE) {
         require(index < borrowRequests[borrower].length, "CV: Invalid index");
         BorrowRequest storage borrowRequest = borrowRequests[borrower][index];
@@ -101,6 +117,10 @@ contract VaultsController is Initializable, UUPSUpgradeable, AccessControlUpgrad
         emit VaultCreated(vaultIndex, borrower, vaultInfo);
     }
 
+    /// @notice Updates vault state, callable only by the vault itself
+    /// @param vaultsIndex The vault index
+    /// @param previousState The previous vault state
+    /// @param newState The new vault state
     function updateVaultState(uint256 vaultsIndex, VAULT_STATE previousState, VAULT_STATE newState) external {
         VaultInfo storage vault = vaults[vaultsIndex];
         require(msg.sender == vault.vault, "CV: Unauthorized Call");
@@ -111,8 +131,13 @@ contract VaultsController is Initializable, UUPSUpgradeable, AccessControlUpgrad
     }
 
     /// Internal fns
+    /// @notice Authorizes contract upgrade
+    /// @param newImplementation The new implementation address
     function _authorizeUpgrade(address newImplementation) internal override onlyRole(UPGRADER_ROLE) {}
 
+    /// @notice Removes a borrow request at given index
+    /// @param borrower The borrower address
+    /// @param index The request index to remove
     function removeBorrowRequest(address borrower, uint256 index) internal {
         BorrowRequest[] storage requests = borrowRequests[borrower];
         uint256 arrayLength = requests.length;
@@ -123,6 +148,11 @@ contract VaultsController is Initializable, UUPSUpgradeable, AccessControlUpgrad
         requests.pop();
     }
 
+    /// @notice Deploys a new vault proxy contract
+    /// @param borrowRequest The borrow request details
+    /// @param borrower The borrower address
+    /// @param vaultsIndex The vault index
+    /// @return The deployed vault proxy
     function _deployVault(BorrowRequest storage borrowRequest, address borrower, uint256 vaultsIndex)
         internal
         returns (ERC1967Proxy)
