@@ -6,6 +6,7 @@ import {Initializable} from "@openzeppelin/contracts/proxy/utils/Initializable.s
 import {UUPSUpgradeable} from "@openzeppelin/contracts/proxy/utils/UUPSUpgradeable.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {ERC1967Proxy} from "@openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.sol";
+import {VAULT_STATE} from "./types/VaultTypes.sol";
 
 contract VaultsController is Initializable, UUPSUpgradeable, AccessControlUpgradeable {
     /// Constants
@@ -16,28 +17,16 @@ contract VaultsController is Initializable, UUPSUpgradeable, AccessControlUpgrad
     /// Structs
     struct BorrowRequest {
         IERC20 token;
-        uint256 amount;
+        uint256 principal;
         uint256 borrowRate;
         uint256 penaltyRate;
-        uint8 tenure;
+        uint16 tenure;
     }
 
     struct VaultInfo {
         address borrower;
-        // ToDo: Convert it to interface wrapper
         address vault;
-        IERC20 token;
-        uint256 amount;
-        uint256 borrowRate;
-        uint8 tenure;
         VAULT_STATE state;
-    }
-
-    enum VAULT_STATE {
-        DEPLOYED,
-        ACTIVE,
-        CLOSED,
-        NPA
     }
 
     /// Storage
@@ -56,6 +45,7 @@ contract VaultsController is Initializable, UUPSUpgradeable, AccessControlUpgrad
     /// Events
     event BorrowRequestCreated(address indexed borrower, BorrowRequest borrowRequest);
     event VaultCreated(uint256 indexed index, address indexed borrower, VaultInfo vaultInfo);
+    event VaultStateChanged(uint256 indexed vaultIndex, VAULT_STATE previousState, VAULT_STATE newState);
 
     /// Constructor
     /// @custom:oz-upgrades-unsafe-allow constructor
@@ -77,7 +67,7 @@ contract VaultsController is Initializable, UUPSUpgradeable, AccessControlUpgrad
 
     /// External fns
     function requestBorrow(BorrowRequest calldata borrowRequest) external isWhiteListed {
-        require(borrowRequest.amount != 0, "VC: Invalid amount");
+        require(borrowRequest.principal != 0, "VC: Invalid principal");
         require(borrowRequest.borrowRate != 0, "VC: Invalid borrow rate");
         require(address(borrowRequest.token) != address(0), "VC: Invalid token");
         require(borrowRequest.tenure != 0, "VC: Invalid tenure");
@@ -92,18 +82,19 @@ contract VaultsController is Initializable, UUPSUpgradeable, AccessControlUpgrad
         BorrowRequest storage borrowRequest = borrowRequests[borrower][index];
 
         // deploys a new proxy contract and set it's implementation to the Vault
-        ERC1967Proxy vault = _deployVault();
-        VaultInfo memory vaultInfo = VaultInfo(
-            borrower,
-            address(vault),
-            borrowRequest.token,
-            borrowRequest.amount,
-            borrowRequest.borrowRate,
-            borrowRequest.tenure,
-            VAULT_STATE.DEPLOYED
-        );
+        ERC1967Proxy vault = _deployVault(borrowRequests[borrower][index], borrower, vaults.length);
+        VaultInfo memory vaultInfo = VaultInfo(borrower, address(vault), VAULT_STATE.DEPLOYED);
         vaults.push(vaultInfo);
         emit VaultCreated(vaults.length, borrower, vaultInfo);
+    }
+
+    function updateVaultState(uint256 vaultsIndex, VAULT_STATE previousState, VAULT_STATE newState) external {
+        VaultInfo storage vault = vaults[vaultsIndex];
+        require(msg.sender == vault.vault, "CV: Unauthorized Call");
+
+        vault.state = newState;
+
+        emit VaultStateChanged(vaultsIndex, previousState, newState);
     }
 
     /// Internal fns
@@ -119,8 +110,23 @@ contract VaultsController is Initializable, UUPSUpgradeable, AccessControlUpgrad
         requests.pop();
     }
 
-    function _deployVault() internal returns (ERC1967Proxy) {
-        bytes memory initData = abi.encodeWithSignature("initialize(address)", address(this));
+    function _deployVault(BorrowRequest storage borrowRequest, address borrower, uint256 vaultsIndex)
+        internal
+        returns (ERC1967Proxy)
+    {
+        bytes memory initData = abi.encodeWithSignature(
+            "initialize(address)",
+            // params
+            getRoleAdmin(DEFAULT_ADMIN_ROLE),
+            vaultsIndex,
+            address(this),
+            borrower,
+            borrowRequest.token,
+            borrowRequest.principal,
+            borrowRequest.borrowRate,
+            borrowRequest.penaltyRate,
+            borrowRequest.tenure
+        );
         ERC1967Proxy proxy = new ERC1967Proxy(vaultImplementation, initData);
 
         return proxy;
