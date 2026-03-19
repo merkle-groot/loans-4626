@@ -237,7 +237,7 @@ contract VaultsControllerTest is Test {
         vm.prank(admin);
         controller.approveBorrow(borrower1, 0);
         vm.prank(admin);
-        controller.approveBorrow(borrower1, 1);
+        controller.approveBorrow(borrower1, 0);
 
         assertEq(controller.getVaultsLength(), 2);
     }
@@ -429,7 +429,7 @@ contract VaultsControllerTest is Test {
         vm.prank(borrower1);
         controller.requestBorrow(_defaultRequest());
         vm.prank(admin);
-        controller.approveBorrow(borrower1, 1);
+        controller.approveBorrow(borrower1, 0);
 
         assertEq(controller.getVaultsLength(), 2);
     }

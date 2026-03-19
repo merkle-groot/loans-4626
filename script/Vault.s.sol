@@ -9,7 +9,6 @@ import {Vault} from "../src/Vault.sol";
 import {VAULT_STATE} from "../src/types/VaultTypes.sol";
 
 /// @title Demo — Full Lending Vault Lifecycle
-/// @notice Run with: forge script script/Demo.s.sol -vvvv
 contract Demo is Script {
     // Actors
     address admin;

@@ -2,7 +2,7 @@
 pragma solidity ^0.8.13;
 
 import {AccessControlUpgradeable} from "@openzeppelin/contracts-upgradeable/access/AccessControlUpgradeable.sol";
-import {Initializable} from "@openzeppelin/contracts/proxy/utils/Initializable.sol";
+import {Initializable} from "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
 import {UUPSUpgradeable} from "@openzeppelin/contracts/proxy/utils/UUPSUpgradeable.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {ERC1967Proxy} from "@openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.sol";
@@ -30,11 +30,11 @@ contract VaultsController is Initializable, UUPSUpgradeable, AccessControlUpgrad
     }
 
     /// Storage
-    uint8 npaMonths;
-    address vaultImplementation;
-    mapping(address => bool) whitelist;
-    mapping(address => BorrowRequest[]) borrowRequests;
+    address public vaultImplementation;
+    mapping(address => bool) public whitelist;
+    mapping(address => BorrowRequest[]) public borrowRequests;
     VaultInfo[] vaults;
+    address public admin;
 
     /// Modifiers
     modifier isWhiteListed() {
@@ -46,6 +46,7 @@ contract VaultsController is Initializable, UUPSUpgradeable, AccessControlUpgrad
     event BorrowRequestCreated(address indexed borrower, BorrowRequest borrowRequest);
     event VaultCreated(uint256 indexed index, address indexed borrower, VaultInfo vaultInfo);
     event VaultStateChanged(uint256 indexed vaultIndex, VAULT_STATE previousState, VAULT_STATE newState);
+    event BorrowRequestRejected(address indexed borrower, uint256 indexed index);
 
     /// Constructor
     /// @custom:oz-upgrades-unsafe-allow constructor
@@ -55,17 +56,18 @@ contract VaultsController is Initializable, UUPSUpgradeable, AccessControlUpgrad
 
     /// Initializers
     /// @notice Initializes the contract with admin and vault implementation
-    /// @param admin The admin address
+    /// @param _admin The admin address
     /// @param _vaultImplementation The vault implementation address
-    function initialize(address admin, address _vaultImplementation) public initializer {
+    function initialize(address _admin, address _vaultImplementation) public initializer {
         __AccessControl_init();
 
-        _grantRole(DEFAULT_ADMIN_ROLE, admin);
-        _grantRole(UPGRADER_ROLE, admin);
-        _grantRole(APPROVER_ROLE, admin);
-        _grantRole(WHITELISTER_ROLE, admin);
+        _grantRole(DEFAULT_ADMIN_ROLE, _admin);
+        _grantRole(UPGRADER_ROLE, _admin);
+        _grantRole(APPROVER_ROLE, _admin);
+        _grantRole(WHITELISTER_ROLE, _admin);
 
         vaultImplementation = _vaultImplementation;
+        admin = _admin;
     }
 
     /// External fns
@@ -114,7 +116,17 @@ contract VaultsController is Initializable, UUPSUpgradeable, AccessControlUpgrad
         ERC1967Proxy vault = _deployVault(borrowRequest, borrower, vaultIndex);
         VaultInfo memory vaultInfo = VaultInfo(borrower, address(vault), VAULT_STATE.DEPLOYED);
         vaults.push(vaultInfo);
+        _removeBorrowRequest(borrower, index);
         emit VaultCreated(vaultIndex, borrower, vaultInfo);
+    }
+
+    /// @notice Rejects a borrow request and removes it
+    /// @param borrower The borrower address
+    /// @param index The borrow request index
+    function rejectBorrow(address borrower, uint256 index) external onlyRole(APPROVER_ROLE) {
+        require(index < borrowRequests[borrower].length, "CV: Invalid index");
+        _removeBorrowRequest(borrower, index);
+        emit BorrowRequestRejected(borrower, index);
     }
 
     /// @notice Updates vault state, callable only by the vault itself
@@ -138,7 +150,7 @@ contract VaultsController is Initializable, UUPSUpgradeable, AccessControlUpgrad
     /// @notice Removes a borrow request at given index
     /// @param borrower The borrower address
     /// @param index The request index to remove
-    function removeBorrowRequest(address borrower, uint256 index) internal {
+    function _removeBorrowRequest(address borrower, uint256 index) internal {
         BorrowRequest[] storage requests = borrowRequests[borrower];
         uint256 arrayLength = requests.length;
 
@@ -160,7 +172,7 @@ contract VaultsController is Initializable, UUPSUpgradeable, AccessControlUpgrad
         bytes memory initData = abi.encodeWithSignature(
             "initialize(address,uint256,address,address,address,uint256,uint256,uint256,uint16)",
             // params
-            getRoleAdmin(DEFAULT_ADMIN_ROLE),
+            admin,
             vaultsIndex,
             address(this),
             borrower,

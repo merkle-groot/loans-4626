@@ -2,7 +2,7 @@
 pragma solidity ^0.8.13;
 
 import {AccessControlUpgradeable} from "@openzeppelin/contracts-upgradeable/access/AccessControlUpgradeable.sol";
-import {Initializable} from "@openzeppelin/contracts/proxy/utils/Initializable.sol";
+import {Initializable} from "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
 import {UUPSUpgradeable} from "@openzeppelin/contracts/proxy/utils/UUPSUpgradeable.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {ERC4626Upgradeable} from "@openzeppelin/contracts-upgradeable/token/ERC20/extensions/ERC4626Upgradeable.sol";
@@ -217,7 +217,7 @@ contract Vault is Initializable, UUPSUpgradeable, AccessControlUpgradeable, ERC4
     }
 
     /// @notice Calculates the EMI amount
-    /// @return The EMI amount
+    /// @return emi The EMI amount
     function calculateEmi() public view returns (uint256 emi) {
         uint256 compoundedRate = WadRayMath.rayPow(WadRayMath.ray() + borrowRate, tenure);
 
@@ -230,7 +230,7 @@ contract Vault is Initializable, UUPSUpgradeable, AccessControlUpgradeable, ERC4
     }
 
     /// @notice Returns the next EMI payment timestamp
-    /// @return The payment timestamp
+    /// @return timestamp The payment timestamp
     function nextEmiPayment() public view returns (uint256 timestamp) {
         return startTimestamp + (ONE_MONTH * (noOfPayments + 1));
     }
