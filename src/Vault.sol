@@ -25,19 +25,19 @@ contract Vault is Initializable, UUPSUpgradeable, AccessControlUpgradeable, ERC4
 
     /// Storage
     IVaultController vaultsController;
-    uint256 vaultsIndex;
-    address borrower;
-    uint256 principal;
-    uint256 borrowRate;
-    uint256 penaltyRate;
+    uint256 public vaultsIndex;
+    address public borrower;
+    uint256 public principal;
+    uint256 public borrowRate;
+    uint256 public penaltyRate;
     uint256 startTimestamp;
     uint256 public outstandingPrincipal;
     uint256 public totalInterestPaid;
     uint256 public totalPrincipalPaid;
     uint256 public totalPenaltyPaid;
-    uint16 tenure;
-    uint16 noOfPayments;
-    VAULT_STATE vaultState;
+    uint16 public tenure;
+    uint16 public noOfPayments;
+    VAULT_STATE public vaultState;
 
     /// Events
     event Borrowed(address borrower, uint256 startTimestamp, uint256 principal);

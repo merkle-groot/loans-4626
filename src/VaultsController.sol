@@ -66,6 +66,18 @@ contract VaultsController is Initializable, UUPSUpgradeable, AccessControlUpgrad
     }
 
     /// External fns
+    function setWhitelist(address account, bool status) external onlyRole(WHITELISTER_ROLE) {
+        whitelist[account] = status;
+    }
+
+    function getVault(uint256 index) external view returns (VaultInfo memory) {
+        return vaults[index];
+    }
+
+    function getVaultsLength() external view returns (uint256) {
+        return vaults.length;
+    }
+
     function requestBorrow(BorrowRequest calldata borrowRequest) external isWhiteListed {
         require(borrowRequest.principal != 0, "VC: Invalid principal");
         require(borrowRequest.borrowRate != 0, "VC: Invalid borrow rate");
@@ -82,10 +94,11 @@ contract VaultsController is Initializable, UUPSUpgradeable, AccessControlUpgrad
         BorrowRequest storage borrowRequest = borrowRequests[borrower][index];
 
         // deploys a new proxy contract and set it's implementation to the Vault
-        ERC1967Proxy vault = _deployVault(borrowRequests[borrower][index], borrower, vaults.length);
+        uint256 vaultIndex = vaults.length;
+        ERC1967Proxy vault = _deployVault(borrowRequest, borrower, vaultIndex);
         VaultInfo memory vaultInfo = VaultInfo(borrower, address(vault), VAULT_STATE.DEPLOYED);
         vaults.push(vaultInfo);
-        emit VaultCreated(vaults.length, borrower, vaultInfo);
+        emit VaultCreated(vaultIndex, borrower, vaultInfo);
     }
 
     function updateVaultState(uint256 vaultsIndex, VAULT_STATE previousState, VAULT_STATE newState) external {
@@ -115,7 +128,7 @@ contract VaultsController is Initializable, UUPSUpgradeable, AccessControlUpgrad
         returns (ERC1967Proxy)
     {
         bytes memory initData = abi.encodeWithSignature(
-            "initialize(address)",
+            "initialize(address,uint256,address,address,address,uint256,uint256,uint256,uint16)",
             // params
             getRoleAdmin(DEFAULT_ADMIN_ROLE),
             vaultsIndex,
